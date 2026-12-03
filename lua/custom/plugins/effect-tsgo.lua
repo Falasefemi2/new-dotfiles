@@ -8,24 +8,82 @@
 -- The Effect plugin is also declared in the project tsconfig.json:
 --   "plugins": [{ "name": "@effect/language-service" }]
 
-local function find_effect_tsgo_exe(root)
-  if not root then return nil end
-  local platform_dirs = {
-    'tsgo-win32-x64',
-    'tsgo-win32-arm64',
-    'tsgo-linux-x64',
-    'tsgo-linux-arm64',
-    'tsgo-darwin-x64',
-    'tsgo-darwin-arm64',
-  }
-  for _, dir in ipairs(platform_dirs) do
-    local base = root .. '/node_modules/@effect/' .. dir
-    local matches = vim.fs.find('tsc.exe', { path = base .. '/artifacts/typescript', limit = 1 })
-    if matches and #matches > 0 then return matches[1] end
-    matches = vim.fs.find('tsc', { path = base .. '/artifacts/typescript', limit = 1 })
+local platform_dirs = {
+  'tsgo-win32-x64',
+  'tsgo-win32-arm64',
+  'tsgo-linux-x64',
+  'tsgo-linux-arm64',
+  'tsgo-darwin-x64',
+  'tsgo-darwin-arm64',
+}
+
+-- npm/yarn hoist the platform package to node_modules/@effect/<dir>, while
+-- pnpm keeps it under node_modules/.pnpm/@effect+<dir>@<version>/node_modules.
+local function find_platform_package_dir(root, dir)
+  local hoisted = root .. '/node_modules/@effect/' .. dir
+  if vim.fn.isdirectory(hoisted) == 1 then return hoisted end
+
+  local pnpm = root .. '/node_modules/.pnpm'
+  local ok, entries = pcall(vim.fs.dir, pnpm)
+  if not ok or not entries then return nil end
+  local prefix = '@effect+' .. dir .. '@'
+  for name in entries do
+    if vim.startswith(name, prefix) then
+      local base = pnpm .. '/' .. name .. '/node_modules/@effect/' .. dir
+      if vim.fn.isdirectory(base) == 1 then return base end
+    end
+  end
+  return nil
+end
+
+-- The compiler matching the project's `typescript` version may live either in
+-- lib/ (latest) or artifacts/typescript/<version>/. @effect/tsgo's getExePath
+-- helper picks the right one. It resolves `typescript` from the process cwd,
+-- so run node with cwd set to the project root. (The `effect-tsgo` CLI does
+-- the same but takes ~1.5s; importing the helper directly is ~100ms.)
+-- The filesystem scan below is only a fallback when node is unavailable.
+local function resolve_with_node(root)
+  local helper = root .. '/node_modules/@effect/tsgo/lib/getExePath.js'
+  if vim.fn.filereadable(helper) == 0 then return nil end
+  local script = 'import { pathToFileURL } from "node:url";' .. ' const m = await import(pathToFileURL(process.argv[1]).href);' .. ' console.log(m.default());'
+  local ok, res = pcall(function() return vim.system({ 'node', '--input-type=module', '-e', script, helper }, { cwd = root, text = true }):wait(5000) end)
+  if not ok or not res or res.code ~= 0 then return nil end
+  local exe = vim.trim(res.stdout or '')
+  if exe ~= '' and vim.fn.filereadable(exe) == 1 then return exe end
+  return nil
+end
+
+local function exe_in_package(base)
+  for _, name in ipairs { 'lib/tsc.exe', 'lib/tsc' } do
+    local lib = base .. '/' .. name
+    if vim.fn.filereadable(lib) == 1 then return lib end
+  end
+  for _, name in ipairs { 'tsc.exe', 'tsc' } do
+    local matches = vim.fs.find(name, { path = base .. '/artifacts/typescript', limit = 1 })
     if matches and #matches > 0 then return matches[1] end
   end
   return nil
+end
+
+local exe_cache = {}
+
+local function find_effect_tsgo_exe(root)
+  if not root then return nil end
+  local cached = exe_cache[root]
+  if cached and vim.fn.filereadable(cached) == 1 then return cached end
+
+  local exe = resolve_with_node(root)
+  if not exe then
+    for _, dir in ipairs(platform_dirs) do
+      local base = find_platform_package_dir(root, dir)
+      if base then
+        exe = exe_in_package(base)
+        if exe then break end
+      end
+    end
+  end
+  if exe then exe_cache[root] = exe end
+  return exe
 end
 
 vim.lsp.config('effect_tsgo', {

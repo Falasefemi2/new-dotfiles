@@ -3,6 +3,9 @@
 
 vim.g.have_nerd_font = true
 vim.o.termguicolors = true
+-- GUI frontends (Neovide, etc.) render with the same font. Terminal Neovim
+-- inherits the font from the terminal emulator, so this is a no-op there.
+if vim.g.neovide or vim.fn.has 'gui_running' == 1 then vim.o.guifont = 'JetBrainsMono Nerd Font:h12' end
 -- Disable unused runtime plugins (save ~20ms netrw+matchit)
 vim.g.loaded_netrw = 1
 vim.g.loaded_netrwPlugin = 1
