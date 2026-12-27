@@ -58,7 +58,9 @@ vim.diagnostic.config {
   severity_sort = true,
   float = { border = 'rounded', source = 'if_many' },
   underline = { severity = { min = vim.diagnostic.severity.WARN } },
-  virtual_text = true,
+  -- tiny-inline-diagnostic owns inline diagnostics; keeping this false here
+  -- makes the diagnostic display policy explicit in the central options file.
+  virtual_text = false,
   virtual_lines = false,
   signs = { text = diagnostic_signs },
   jump = {

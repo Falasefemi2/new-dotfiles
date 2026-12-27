@@ -24,5 +24,3 @@ require('tiny-inline-diagnostic').setup {
     },
   },
 }
--- Disable Neovim's default virtual text diagnostics to prevent conflicts
-vim.diagnostic.config { virtual_text = false }

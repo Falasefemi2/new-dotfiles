@@ -71,7 +71,10 @@ local function current_test_file(bufnr)
   return nil
 end
 
-local function run_in_terminal(cmd) vim.cmd('split | terminal ' .. cmd) end
+local function run_in_terminal(bufnr, cmd)
+  local root = project_root(bufnr)
+  vim.cmd(('botright split | lcd %s | terminal %s'):format(vim.fn.fnameescape(root), cmd))
+end
 
 --- Run the project's test runner (vitest/jest) or its `test` script.
 --- @param bufnr integer
@@ -97,7 +100,7 @@ function M.run_tests(bufnr)
   local file = scoped and current_test_file(bufnr) or nil
   if file then cmd = cmd .. ' ' .. vim.fn.shellescape(file) end
 
-  run_in_terminal(cmd)
+  run_in_terminal(bufnr, cmd)
 end
 
 --- Pick a package.json script and run it in a split terminal.
@@ -113,7 +116,7 @@ function M.run_script(bufnr)
   table.sort(names)
   vim.ui.select(names, { prompt = 'Run script:' }, function(choice)
     if not choice then return end
-    run_in_terminal(M.package_manager(bufnr) .. ' run ' .. choice)
+    run_in_terminal(bufnr, M.package_manager(bufnr) .. ' run ' .. choice)
   end)
 end
 
