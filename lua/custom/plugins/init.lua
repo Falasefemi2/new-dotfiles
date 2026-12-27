@@ -8,6 +8,7 @@
 -- themselves load here so their autocmds are registered before startup files
 -- emit FileType events.
 local plugins = {
+  'blood',
   'bufferline',
   'color-terminal',
   'colorizer',
